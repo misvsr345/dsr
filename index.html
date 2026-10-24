@@ -40,10 +40,10 @@
   /* v-fix (BRO: "vsr ims paina kakunda, left lo chivara empty place lo pettu" — moved off the
      centered column above the title into the empty top-left corner of the header, same way
      headerSyncBtn already sits absolutely positioned in the top-right corner. */
-  .ims-logo-mark{position:absolute;top:12px;left:14px;width:44px;height:44px;margin:0;display:flex;align-items:center;justify-content:center;}
+  .ims-logo-mark{position:absolute;top:10px;left:12px;width:52px;height:52px;margin:0;display:flex;align-items:center;justify-content:center;overflow:hidden;}
   .ims-logo-mark::before{content:'✦';display:block;font-size:32px;line-height:1;background:linear-gradient(135deg,#F0D98A,var(--gold) 55%,#8A6A1E);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 3px rgba(212,175,55,.5));}
   .ims-logo-mark.has-logo::before{content:none;}
-  .ims-logo-mark img{width:100%;height:100%;object-fit:contain;border-radius:12px;background:#fff;padding:3px;box-shadow:0 1px 6px rgba(0,0,0,.25);display:block;}
+  .ims-logo-mark img{width:100%;height:100%;object-fit:contain;border-radius:0;background:none;padding:0;box-shadow:none;display:block;}
   /* v-add (BRO: "vsr ims kuda vsr connect laga hilite ga undali" — same curved, outline-only
      (no fill) highlight box used for "VSR CONNECT" on the main portal's login page, adapted for
      this file's dark header: gold border, no fill, text stays the header's own white. */
@@ -1641,12 +1641,27 @@ function ovLoadTiles() {
       <div class="ov-name">${escHtml(c)}</div>
       <div class="ov-count">${totals[c]}</div>
       <div class="ov-unit">PCS IN STOCK</div>
+      <div class="ov-yesterday" data-yesterday-for="${escHtml(c)}" style="font-size:11px;opacity:0.85;margin-top:4px;">Yesterday: —</div>
     </div>`).join('') + `<div class="note" style="grid-column:1/-1;text-align:right;padding-top:8px;">Total: <b>${grandTotal} pcs</b></div>`;
   // v-add (BRO: "eroju 100pc unna, repu change vachina — enduku different vachindo alert ravali, aa tab
   // lopala hilite color tho hilite avali" — daily counter-total mismatch check. Fetched live (not from
   // the offline snapshot) so it reflects today's 1 PM check; any mismatched counter's tile gets a red
   // highlight + a short reason, so staff can cross-check right from the Overview tab itself.
   ovApplyMismatchHighlights_();
+  // v-add (BRO: "every counter box kinda yesterday count randi") — prints yesterday's actual pcs
+  // under each tile, straight from the Daily Snapshot sheet (same baseline the mismatch check uses).
+  ovApplyYesterdayCounts_();
+}
+
+async function ovApplyYesterdayCounts_() {
+  let res;
+  try { res = await api({ action: 'stockYesterdayCounts' }); } catch (e) { return; }
+  if (!res || !res.ok || !res.counts) return;
+  document.querySelectorAll('[data-yesterday-for]').forEach(el => {
+    const c = el.getAttribute('data-yesterday-for');
+    const v = res.counts[c];
+    el.textContent = (v === undefined || v === null) ? 'Yesterday: —' : `Yesterday: ${v}`;
+  });
 }
 
 async function ovApplyMismatchHighlights_() {
