@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Build: 23-12-2026 17:30 IST -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -223,7 +224,7 @@
 <div class="wrap">
   <div class="tabbar">
     <button id="tabBtnOverview" class="active" onclick="showTab('Overview')">📊 Overview</button>
-    <button id="tabBtnReceiving" onclick="showTab('Receiving')">📥 Receiving</button>
+    <button id="tabBtnReceiving" onclick="showTab('Receiving')">📝 Entry Product</button>
     <button id="tabBtnSold" onclick="showTab('Sold')">📦 Sold</button>
     <button id="tabBtnRdr" onclick="showTab('Rdr')">↩️ RDR</button>
     <button id="tabBtnPhotos" onclick="showTab('Photos')">🖼️ Photos</button>
@@ -374,11 +375,14 @@
        already uses (a received item later sold still shows here, since Sold rows keep their original
        entryType too) — no new backend call, works offline like Overview/Sold Data. -->
   <div id="tabReceiving" style="display:none;">
-    <div class="tab-heading" style="border-bottom-color:var(--acc-receiving);color:var(--acc-receiving);">📥 Stock Receiving Hub</div>
+    <div class="tab-heading" style="border-bottom-color:var(--acc-receiving);color:var(--acc-receiving);">📝 Entry Product</div>
     <!-- v-add (BRO: "sold tab lo unnatu today yesteday custome date anniti lo pettu" — the same
          Today/Yesterday/Custom Date quick-filter the Sold tab already has, added here too, so Receiving
          isn't stuck showing the entire history every time. -->
     <div class="card">
+      <div class="filters">
+        <div><label>Entry Type</label><select id="recvEntryType" onchange="recvEntryTypeChanged_()"><option value="">-- Select Entry Type --</option><option value="Receiving Stock">Receiving Stock</option><option value="Opening Stock">Opening Stock</option></select></div>
+      </div>
       <div class="filters">
         <div class="full" style="display:flex;gap:8px;">
           <button class="btn btn-sec btn-datemode" id="recvModeTodayBtn" style="width:auto;padding:9px 16px;" onclick="setRecvMode('today')">Today</button>
@@ -400,7 +404,7 @@
            click cheste data ravali" — Today/Yesterday/Custom Date and Counter used to fire
            loadReceivingData() immediately on every single change; now they just set the filter and
            wait, same as the Sold tab's "Show Sold Items" button, so data only loads on an explicit tap. -->
-      <button class="btn" onclick="loadReceivingData()" style="margin-top:6px;">🔍 Show Receiving</button>
+      <button class="btn" onclick="loadReceivingData()" style="margin-top:6px;">🔍 Show Entries</button>
     </div>
     <div id="receivingSummary" class="note"></div>
     <div id="receivingBody" class="ov-table-wrap"></div>
@@ -1887,15 +1891,17 @@ function ovSimpleModal(innerHtml) {
 // today, with no date to pick.
 
 
-// v-add (BRO: "stock phto file lo opening closing sold return ila anni icharu, danto patu receiving
-// kuda ivu. receiving ante stock entry form lo receiving dantlo enter chesina vi kavali. separata ga
-// receiving ki oka tab pettu. dantlo search tag no ani kuda option ivu" — a standalone Receiving tab,
-// separate from the Ledger's own Receiving-Upto total above). Only entryType === 'Receiving Stock' —
-// Opening Stock (the very first stock-taking) and Return (a repaired/returned item coming back) are
-// deliberately NOT "Receiving" per BRO's own definition ("stock entry form lo receiving dantlo enter
-// chesina vi" — specifically the Receiving option in that form). Reads the same offline
-// STOCK_SNAPSHOT + SOLD_SNAPSHOT arrays as everything else on this page — a received item that has
-// since been sold still shows here, since a Sold row keeps its original entryType/entryDate too.
+// Entry Product tab: lists Stock Entry rows of ONE chosen Entry Type ("Receiving Stock" or
+// "Opening Stock") for the chosen date range (Today / Yesterday / Custom Date) and an optional counter.
+// The user picks the Entry Type first, then the date, then taps Show. Reads the same offline
+// STOCK_SNAPSHOT + SOLD_SNAPSHOT arrays as the rest of the page, so an item that was entered and
+// has since been sold still appears here.
+function recvEntryTypeChanged_() {
+  const body = document.getElementById('receivingBody');
+  const summary = document.getElementById('receivingSummary');
+  if (body) body.innerHTML = '';
+  if (summary) summary.textContent = '';
+}
 function populateReceivingCounterOptions_() {
   const sel = document.getElementById('recvCounter');
   if (!sel || sel.dataset.filled) return;
@@ -1906,6 +1912,12 @@ function loadReceivingData() {
   populateReceivingCounterOptions_();
   const body = document.getElementById('receivingBody');
   const summary = document.getElementById('receivingSummary');
+  const entryType = document.getElementById('recvEntryType').value;
+  if (!entryType) {
+    summary.textContent = '';
+    body.innerHTML = '<div class="empty">Select an Entry Type first.</div>';
+    return;
+  }
   if (!STOCK_SNAPSHOT.length && !SOLD_SNAPSHOT.length) {
     body.innerHTML = (navigator.onLine
       ? '<div class="loading"><span class="spinner"></span>Loading...</div>'
@@ -1916,12 +1928,9 @@ function loadReceivingData() {
   const range = dateRangeForMode_(RECV, 'recvStart', 'recvEnd');
   if (!range) { summary.textContent = ''; body.innerHTML = '<div class="empty">Select both Start and End date.</div>'; return; }
   const counter = document.getElementById('recvCounter').value;
-  let rows = allEntryRows_().filter(r => r.entryType === 'Receiving Stock' && r.entryDate && r.entryDate >= range.start && r.entryDate <= range.end);
+  let rows = allEntryRows_().filter(r => r.entryType === entryType && r.entryDate && r.entryDate >= range.start && r.entryDate <= range.end);
   if (counter) rows = rows.filter(r => rowCounter_(r) === counter);
-  // v-fix (BRO: "tag no sort avali" — was sorted by addedAt (entry order), so Tag Nos appeared jumbled
-  // within the same batch/date. Now sorted by Date first (newest first, same as Sold Data), and within
-  // the same date, by Tag No ascending, numeric-aware (SAN559, SAN565, SAN572 ... SAN661, not SAN559,
-  // SAN600, SAN590 ...).
+  // Sorted by date (newest first), then by Tag No ascending with numeric-aware order.
   rows = rows.slice().sort((a, b) => {
     const d = new Date(b.entryDate || 0) - new Date(a.entryDate || 0);
     if (d !== 0) return d;
@@ -1930,11 +1939,11 @@ function loadReceivingData() {
 
   if (!rows.length) {
     summary.textContent = '';
-    body.innerHTML = '<div class="empty">No receiving entries found.</div>';
+    body.innerHTML = '<div class="empty">No ' + escHtml(entryType) + ' entries found for this period.</div>';
     return;
   }
   const totalPcs = rows.reduce((s, r) => s + rowQty_(r), 0);
-  summary.textContent = rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + ' — ' + totalPcs + ' pcs';
+  summary.textContent = entryType + ' — ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + ' — ' + totalPcs + ' pcs';
   let html = '<div class="ov-table-wrap"><table class="ledger-table"><thead><tr><th>Date</th><th>Tag No</th><th>Product</th><th>Design</th><th>Counter</th><th style="text-align:center;">Qty</th><th style="text-align:center;">Weight</th></tr></thead><tbody>';
   rows.forEach(r => {
     html += `<tr><td>${escHtml(r.entryDate || '—')}</td><td>${escHtml(r.tagNo || '—')}</td><td>${escHtml(properCase(r.productName) || '')}</td><td>${escHtml(properCase(r.design) || '—')}</td><td>${escHtml(rowCounter_(r))}</td><td style="text-align:center;">${rowQty_(r)}</td><td style="text-align:center;">${r.weight || '—'}</td></tr>`;
